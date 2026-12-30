@@ -25,10 +25,27 @@ jobs:
           sudo apt-get install -y git zip unzip autoconf automake autopoint gettext libtool libtool-bin pkg-config cmake zlib1g-dev libncurses-dev libffi-dev libssl-dev
 
       - name: Install Buildozer
-        run: pip install buildozer "cython==0.29.37" setuptools
+        run: pip install "buildozer==1.5.0" "cython==0.29.37" setuptools
 
       - name: Build APK
-        run: yes | buildozer -v android debug
+        run: |
+          # Skip preview (rc) Android build-tools, which sdkmanager cannot install
+          cat > /tmp/run_buildozer.py <<'PY'
+          import re, sys
+          from buildozer.targets.android import TargetAndroid
+          from buildozer.scripts.client import main
+
+          original = TargetAndroid._android_list_build_tools_versions
+
+          def stable_only(self):
+              return [v for v in original(self)
+                      if not re.search("rc|alpha|beta|preview", str(v))]
+
+          TargetAndroid._android_list_build_tools_versions = stable_only
+          sys.argv = ["buildozer", "-v", "android", "debug"]
+          main()
+          PY
+          yes | python /tmp/run_buildozer.py
 
       - uses: actions/upload-artifact@v4
         with:
